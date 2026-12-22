@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es-MX"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><title>Koa Sky Zoo · Pase privado</title>
+<link rel="icon" href="index.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#06212a;color:#fff5d8;font:17px/1.48 system-ui,sans-serif}canvas{position:fixed;inset:0;outline:0;width:100%;height:100%}
+main{position:fixed;inset:0;overflow:auto;background:linear-gradient(90deg,#041f29 3%,#072730f5 26%,#092836a6 45%,transparent 76%),url(island.jpg) 5vw center/cover no-repeat}
+article{padding:clamp(32px,7vh,96px) 6vw;max-width:670px;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:start}
+h1{font:700 clamp(55px,7vw,112px)/.94 Georgia,serif;letter-spacing:-.045em;margin:.28em 0 .18em}
+b{color:#ffda88;font-size:13px;letter-spacing:.18em}p{max-width:405px;margin:10px 0 20px}button{font:700 18px system-ui;border:none;border-radius:12px;background:#ffd47c;color:#073137;cursor:pointer;padding:16px 30px}button:hover,button:focus{background:#fff2ce}small,footer{color:#d2e9e6;font-size:14px;max-width:420px;margin-top:14px}a{color:#ffe09f}footer{display:flex;gap:20px;flex-wrap:wrap}progress{width:min(375px,85vw);accent-color:#ffd47c}#status{margin-top:10px;max-width:420px}main[hidden]{display:none}
+@media(max-width:760px){main{background:linear-gradient(#06212a55,#06212afa 48%),url(island.jpg) center top/auto 52% no-repeat}article{padding-top:26vh}}
+.editions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.installer{font:700 17px system-ui;text-decoration:none;border:2px solid #ffd47c;border-radius:12px;padding:15px 20px;background:#06212acc}.installer:hover,.installer:focus{color:#06212a;background:#fff2ce}article{box-sizing:border-box;max-width:900px}</style>
+<canvas id="canvas" tabindex="0" aria-label="Koa Sky Zoo game"></canvas>
+<main id="cover"><article><b title="Family edition">20.10 &nbsp; / &nbsp; PASE PRIVADO</b><h1 title="Koa’s Sky Zoo">Koa’s<br>Sky Zoo</h1>
+<p title="Choose your explorer and fly through the islands. Hover over text to see it in English.">Elige a tu personaje y vuela entre las islas. Pasa el cursor sobre el texto para leerlo en inglés.</p>
+<div class="editions"><button id="play" title="Play in your browser">Jugar en el navegador &nbsp; ▶</button></div>
+<progress id="meter" hidden></progress><div id="status" role="status" title="Loading the islands and preparing your first flight"></div>
+<small title="C opens the camera. When the brackets turn gold, click for a photo or press R for a five-second performance.">C abre la cámara. Cuando los corchetes se pongan dorados, haz clic para tomar una foto o pulsa R para grabar cinco segundos.</small>
+<small title="F7 switches explorers. Esc pauses the game. F2 saves.">F7 cambia de personaje · Esc pausa el juego · F2 guarda la partida.</small>
+<small title="Your three saves are shared on this browser. Requires WebGL 2.">Las tres partidas se comparten en este navegador. Requiere WebGL 2.</small>
+<noscript>Activa JavaScript para jugar.</noscript></article></main>
+<script src="index.js"></script><script>
+const files=[["sky00.bin", 0, 16777216], ["sky01.bin", 16777216, 16777216], ["sky02.bin", 33554432, 16777216], ["sky03.bin", 50331648, 16777216], ["sky04.bin", 67108864, 16777216], ["sky05.bin", 83886080, 16777216], ["sky06.bin", 100663296, 16777216], ["sky07.bin", 117440512, 16777216], ["sky08.bin", 134217728, 16777216], ["sky09.bin", 150994944, 16777216], ["sky10.bin", 167772160, 16777216], ["sky11.bin", 184549376, 16777216], ["sky12.bin", 201326592, 16777216], ["sky13.bin", 218103808, 16777216], ["sky14.bin", 234881024, 16777216], ["sky15.bin", 251658240, 16777216], ["sky16.bin", 268435456, 16777216], ["sky17.bin", 285212672, 16777216], ["sky18.bin", 301989888, 3233820]], size=305223708, display=document.querySelector('#status'),meter=document.querySelector('#meter'),play=document.querySelector('#play'),cover=document.querySelector('#cover'),canvas=document.querySelector('#canvas');
+let failed=false;
+let passKey;
+const token=location.hash.slice(1);
+if(!/^[A-Za-z0-9_-]{43}$/.test(token)){
+ play.hidden=true;
+ display.textContent='Necesitas el enlace privado completo para jugar.';
+ display.title='Open the complete private link to play.';
+}
+async function unlock(){
+ const raw=Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+ passKey=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+}
+async function readIsland(path,response){
+ const bytes=new Uint8Array(await response.arrayBuffer());
+ try{return await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(path)},passKey,bytes.subarray(12));}
+ catch(e){throw Error('No se pudo abrir el juego. Comprueba el enlace privado completo.')}
+}
+
+function fail(e){failed=true;console.error(e);cover.hidden=false;meter.hidden=true;play.hidden=false;play.textContent='Volver a cargar';play.onclick=()=>location.reload();display.textContent='No se pudo iniciar el juego. '+String(e.message||e)}
+async function start(){
+ play.hidden=true;
+ await unlock();
+ if(!window.Engine||!window.WebAssembly||!document.createElement('canvas').getContext('webgl2'))throw Error('Use a current desktop browser with WebGL 2 and hardware acceleration enabled.');
+ const engine=new Engine({executable:'index',canvas,canvasResizePolicy:2,focusCanvas:true,args:['--main-pack','index.pck'],onExit:()=>location.reload()});
+ let next=0,done=0;const pack=new Uint8Array(size);
+ meter.hidden=false;meter.max=size;meter.value=0;display.textContent='Cargando islas…';
+ async function worker(){
+ while(next<files.length&&!failed){
+ const [path,offset,n,hash]=files[next++];
+ for(let attempt=0;attempt<3;attempt++){
+ try{
+ const response=await fetch(path,{cache:attempt?'reload':'default'});
+ if(!response.ok)throw Error('Carga interrumpida ('+response.status+'). Comprueba el servidor local.');
+ const data=await readIsland(path,response);
+ if(data.byteLength!==n)throw Error('Datos incompletos. Vuelve a cargar el juego.');
+ pack.set(new Uint8Array(data),offset);done+=n;meter.value=done;display.textContent='Cargando islas · '+Math.floor(100*done/size)+'%';break;
+ }catch(e){if(attempt===2)throw e;await new Promise(resolve=>setTimeout(resolve,750*(1+attempt)))}
+ }
+ }}
+ await Promise.all([engine.init('index'),worker(),worker(),worker(),worker()]);
+ display.textContent='Preparando tu primer vuelo… Puede tardar un minuto.';meter.removeAttribute('value');
+ await engine.preloadFile(pack.buffer,'index.pck');await engine.start();cover.hidden=true;canvas.focus();
+}
+play.onclick=()=>start().catch(fail);
+window.addEventListener('keydown',e=>{if(cover.hidden&&['F2','F5','F7','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault()},true);
+</script></html>
+
+
